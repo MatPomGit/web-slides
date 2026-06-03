@@ -1,0 +1,6 @@
+2026-04-30 15:23:15,541 INFO Zainicjalizowano logowanie uruchomienia. Plik logu: logs/hand_wave/run_20260430_152315.log
+2026-04-30 15:23:15,542 INFO Konfiguracja logowania aktywna. Bieżący plik: logs/hand_wave/run_20260430_152315.log
+2026-04-30 15:23:16,176 INFO Start. Kamera=0, rozdzielczość=320x240, backend=pyautogui
+2026-04-30 16:29:30,142 WARNING Pominięto klatkę: błąd odczytu z kamery
+2026-04-30 16:29:30,179 INFO Podsumowanie uruchomienia: frames_read=27870, frames_dropped=1, hand_detections=0, gestures_next=0, gestures_previous=0
+2026-04-30 16:29:30,180 INFO Zatrzymano program

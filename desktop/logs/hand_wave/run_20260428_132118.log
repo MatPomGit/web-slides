@@ -1,0 +1,3 @@
+2026-04-28 13:21:18,733 INFO Zainicjalizowano logowanie uruchomienia. Plik logu: logs/hand_wave/run_20260428_132118.log
+2026-04-28 13:21:18,733 INFO Konfiguracja logowania aktywna. Bieżący plik: logs/hand_wave/run_20260428_132118.log
+2026-04-28 13:21:19,274 ERROR Nie udało się otworzyć kamery: 0
