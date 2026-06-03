@@ -2,6 +2,8 @@ import sys
 import os
 import subprocess
 import importlib
+import json
+import random
 
 # --- AUTOMATYCZNY INSTALATOR BIBLIOTEK ---
 REQUIRED_PACKAGES = {
@@ -39,54 +41,30 @@ from pptx import Presentation
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QPushButton, QFileDialog, QLabel, 
                              QScrollArea, QStatusBar, QTextEdit, QSplitter, 
-                             QMessageBox, QDialog, QMenuBar)
+                             QMessageBox, QDialog, QMenuBar, QLineEdit, QSpinBox)
 from PySide6.QtGui import QPixmap, QImage, QKeyEvent, QWheelEvent, QAction
 from PySide6.QtCore import Qt, QEvent, QTimer, QTime
 
 
 class PresentationTimerWidget(QWidget):
-    """Pływający widżet stopera dla trybu pełnoekranowego (prezentacji)"""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet("""
-            PresentationTimerWidget {
-                background-color: rgba(30, 30, 30, 180);
-                border-radius: 8px;
-            }
-            QLabel {
-                color: #ffffff;
-                font-family: 'Segoe UI', Arial, sans-serif;
-                font-size: 20px;
-                font-weight: bold;
-                background: transparent;
-            }
-            QPushButton {
-                background-color: #d32f2f;
-                color: white;
-                border: none;
-                border-radius: 4px;
-                padding: 2px 8px;
-                font-size: 11px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #f44336;
-            }
+            PresentationTimerWidget { background-color: rgba(30, 30, 30, 180); border-radius: 8px; }
+            QLabel { color: #ffffff; font-family: 'Segoe UI', Arial, sans-serif; font-size: 20px; font-weight: bold; background: transparent; }
+            QPushButton { background-color: #d32f2f; color: white; border: none; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: bold; }
+            QPushButton:hover { background-color: #f44336; }
         """)
-        
         self.layout = QHBoxLayout(self)
         self.layout.setContentsMargins(12, 6, 12, 6)
         self.layout.setSpacing(10)
-        
         self.lbl_time = QLabel("00:00")
         self.layout.addWidget(self.lbl_time)
-        
         self.btn_reset = QPushButton("Reset")
         self.btn_reset.clicked.connect(self.reset_timer)
         self.btn_reset.hide()
         self.layout.addWidget(self.btn_reset)
-        
         self.current_time = QTime(0, 0, 0)
         
     def set_time(self, qtime_obj):
@@ -109,35 +87,18 @@ class PresentationTimerWidget(QWidget):
 
 
 class FooterTimerWidget(QWidget):
-    """Miniaturowy widżet stopera wbudowany w stopkę (pasek statusu) okna głównego"""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setStyleSheet("""
-            QLabel {
-                color: #555555;
-                font-family: monospace;
-                font-size: 10px;
-                background: transparent;
-            }
-            QPushButton {
-                background-color: #777777;
-                color: white;
-                border: none;
-                border-radius: 2px;
-                padding: 1px 4px;
-                font-size: 9px;
-            }
-            QPushButton:hover {
-                background-color: #d32f2f;
-            }
+            QLabel { color: #555555; font-family: monospace; font-size: 10px; background: transparent; }
+            QPushButton { background-color: #777777; color: white; border: none; border-radius: 2px; padding: 1px 4px; font-size: 9px; }
+            QPushButton:hover { background-color: #d32f2f; }
         """)
         self.layout = QHBoxLayout(self)
         self.layout.setContentsMargins(5, 0, 5, 0)
         self.layout.setSpacing(4)
-        
         self.lbl_time = QLabel("Czas: 00:00")
         self.layout.addWidget(self.lbl_time)
-        
         self.btn_reset = QPushButton("Reset")
         self.btn_reset.clicked.connect(self.reset_timer)
         self.btn_reset.hide()
@@ -157,6 +118,153 @@ class FooterTimerWidget(QWidget):
     def leaveEvent(self, event):
         self.btn_reset.hide()
         super().leaveEvent(event)
+
+
+class TestGeneratorDialog(QDialog):
+    """NOWOŚĆ: Okno konfiguratora losowania pytań i generowania arkusza PDF"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Generator Testów PDF z bazy JSON")
+        self.resize(450, 250)
+        
+        layout = QVBoxLayout(self)
+        
+        # Plik bazy danych
+        layout.addWidget(QLabel("<b>1. Wskaż plik bazy pytań (JSON):</b>"))
+        file_layout = QHBoxLayout()
+        self.txt_json_path = QLineEdit()
+        self.txt_json_path.setReadOnly(True)
+        self.txt_json_path.setPlaceholderText("Nie wybrano pliku...")
+        btn_browse = QPushButton("Przeglądaj...")
+        btn_browse.clicked.connect(self.browse_json)
+        file_layout.addWidget(self.txt_json_path)
+        file_layout.addWidget(btn_browse)
+        layout.addLayout(file_layout)
+        
+        # Konfiguracja algorytmu losowania
+        layout.addWidget(QLabel("<b>2. Parametry generowania testu:</b>"))
+        
+        param_layout = QHBoxLayout()
+        param_layout.addWidget(QLabel("Ziarno losowości (Seed):"))
+        self.txt_seed = QLineEdit("Skrypt2026")
+        param_layout.addWidget(self.txt_seed)
+        
+        param_layout.addWidget(QLabel("Liczba pytań:"))
+        self.spin_count = QSpinBox()
+        self.spin_count.setMinimum(1)
+        self.spin_count.setMaximum(100)
+        self.spin_count.setValue(5)
+        param_layout.addWidget(self.spin_count)
+        layout.addLayout(param_layout)
+        
+        layout.addSeparator()
+        
+        # Przyciski akcji
+        btn_layout = QHBoxLayout()
+        self.btn_generate = QPushButton("🚀 Generuj test i otwórz w aplikacji")
+        self.btn_generate.clicked.connect(self.generate_test)
+        btn_close = QPushButton("Anuluj")
+        btn_close.clicked.connect(self.reject)
+        btn_layout.addWidget(self.btn_generate)
+        btn_layout.addWidget(btn_close)
+        layout.addLayout(btn_layout)
+        
+        self.selected_json_data = None
+
+    def browse_json(self):
+        file_path, _ = QFileDialog.getOpenFileName(self, "Otwórz bazę pytań JSON", "", "Pliki JSON (*.json)")
+        if file_path:
+            try:
+                with open(file_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if not isinstance(data, list):
+                    raise ValueError("Główna struktura JSON musi być listą obiektów.")
+                
+                self.selected_json_data = data
+                self.txt_json_path.setText(file_path)
+                self.spin_count.setMaximum(len(data))
+                self.spin_count.setValue(min(5, len(data)))
+            except Exception as e:
+                QMessageBox.critical(self, "Błąd struktury pliku", f"Plik JSON jest nieprawidłowy:\n{str(e)}")
+
+    def generate_test(self):
+        if not self.selected_json_data:
+            QMessageBox.warning(self, "Brak danych", "Wskaż prawidłowy plik JSON zawierający pytania przed generowaniem.")
+            return
+            
+        seed_val = self.txt_seed.text().strip()
+        num_questions = self.spin_count.value()
+        
+        # Inicjalizacja deterministycznego generatora pseudolosowego na podstawie ziarna
+        random.seed(seed_val)
+        
+        # Losowanie pytań z bazy danych
+        selected_questions = random.sample(self.selected_json_data, num_questions)
+        
+        # Wybór ścieżki zapisu dla nowego pliku PDF
+        save_path, _ = QFileDialog.getSaveFileName(self, "Zapisz wygenerowany test PDF", "wygenerowany_test.pdf", "Pliki PDF (*.pdf)")
+        if not save_path:
+            return
+            
+        try:
+            # Tworzenie dokumentu PDF wektorowego za pomocą PyMuPDF
+            doc = pymupdf.open()
+            page = doc.new_page(width=595, height=842) # Format A4 standard
+            
+            # Parametry rysowania i tekstu
+            y_offset = 50
+            margin_left = 50
+            
+            # Nagłówek testu
+            page.insert_text(pymupdf.Point(margin_left, y_offset), "ARKUSZ TESTOWY KOMPUTEROWY", fontsize=16, fontname="helv-bold")
+            y_offset += 25
+            page.insert_text(pymupdf.Point(margin_left, y_offset), f"Identyfikator testu (Seed): {seed_val} | Liczba pytań: {num_questions}", fontsize=10, fontname="helv")
+            y_offset += 20
+            page.insert_text(pymupdf.Point(margin_left, y_offset), "Imię i nazwisko: ....................................................... Klasa/Grupa: ................ Data: ....................", fontsize=10, fontname="helv")
+            y_offset += 35
+            
+            # Generowanie listy pytań
+            for i, q_item in enumerate(selected_questions):
+                # Kontrola przepełnienia strony A4
+                if y_offset > 750:
+                    page = doc.new_page(width=595, height=842)
+                    y_offset = 50
+                
+                question_text = q_item.get("question", "Brak treści pytania.")
+                q_type = q_item.get("type", "zamkniete")
+                
+                # Wypisanie treści pytania
+                page.insert_text(pymupdf.Point(margin_left, y_offset), f"Pytanie {i+1}. {question_text}", fontsize=11, fontname="helv-bold")
+                y_offset += 18
+                
+                if q_type == "zamkniete" and "options" in q_item:
+                    options = list(q_item["options"])
+                    # Mieszanie opcji odpowiedzi w oparciu o ustalone ziarno
+                    random.shuffle(options)
+                    
+                    letters = ["A", "B", "C", "D", "E", "F"]
+                    for idx, opt in enumerate(options):
+                        # Usuwanie wewnętrznego znacznika poprawnej odpowiedzi z widoku ucznia
+                        display_opt = opt.lstrip("*")
+                        page.insert_text(pymupdf.Point(margin_left + 15, y_offset), f"[  ] {letters[idx % len(letters)]}) {display_opt}", fontsize=10, fontname="helv")
+                        y_offset += 15
+                    y_offset += 10
+                    
+                else: # Pytanie otwarte - generowanie linii na odpowiedź odręczną
+                    for _ in range(3):
+                        page.insert_text(pymupdf.Point(margin_left + 15, y_offset), "......................................................................................................................................", fontsize=9, fontname="helv")
+                        y_offset += 16
+                    y_offset += 10
+                    
+            doc.save(save_path)
+            doc.close()
+            
+            # Przekazanie ścieżki sukcesu do głównego okna aplikacji
+            self.generated_pdf_path = save_path
+            self.accept()
+            
+        except Exception as e:
+            QMessageBox.critical(self, "Błąd generowania PDF", f"Nie udało się skompilować testu:\n{str(e)}")
 
 
 class TextDisplayDialog(QDialog):
@@ -221,11 +329,10 @@ class ClickableLabel(QLabel):
 
 class DocViewerApp(QMainWindow):
     APP_NAME = "PyViewerApp"
-    APP_VERSION = "v1.2.0"
+    APP_VERSION = "v1.3.0"
 
     def __init__(self):
         super().__init__()
-        # NOWOŚĆ: Ustawienie nowej nazwy programu oraz wersji w nagłówku
         self.setWindowTitle(f"{self.APP_NAME} - {self.APP_VERSION}")
         self.setGeometry(100, 100, 1100, 850)
 
@@ -259,6 +366,12 @@ class DocViewerApp(QMainWindow):
         act_open = QAction("Otwórz plik (PDF/PPTX)", self)
         act_open.triggered.connect(self.open_file)
         file_menu.addAction(act_open)
+        
+        # NOWOŚĆ: Dodanie wywoływacza modułu generatora testów z JSON
+        act_gen_test = QAction("🛠 Wygeneruj test z bazy JSON...", self)
+        act_gen_test.triggered.connect(self.open_test_generator)
+        file_menu.addAction(act_gen_test)
+        file_menu.addSeparator()
         
         self.act_save = QAction("Zapisz bieżący render jako PDF...", self)
         self.act_save.triggered.connect(self.save_as_pdf)
@@ -359,7 +472,7 @@ class DocViewerApp(QMainWindow):
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setAlignment(Qt.AlignCenter)
         
-        self.page_label = ClickableLabel(f"Witaj w {self.APP_NAME}. Przejdź do 'Plik' -> 'Otwórz plik', aby rozpocząć.", self)
+        self.page_label = ClickableLabel(f"Witaj w {self.APP_NAME}. Otwórz plik lub wygeneruj test z menu 'Plik', aby rozpocząć.", self)
         self.page_label.setAlignment(Qt.AlignCenter)
         self.scroll_area.setWidget(self.page_label)
         self.splitter.addWidget(self.scroll_area)
@@ -375,7 +488,7 @@ class DocViewerApp(QMainWindow):
         
         self.txt_notes = QTextEdit()
         self.txt_notes.setReadOnly(True)
-        self.txt_notes.setPlaceholderText("Brak notatek dla tego slajdu.")
+        self.txt_notes.setPlaceholderText("Brak dodatkowych danych strukturalnych dla tej strony.")
         self.txt_notes.setStyleSheet("background-color: #fcfcfc; font-size: 13px; color: #222;")
         notes_layout.addWidget(self.txt_notes)
         
@@ -436,6 +549,12 @@ class DocViewerApp(QMainWindow):
         self.show_page()
         self.status_bar.showMessage("Włączono automatyczne dopasowanie widoku.", 2000)
 
+    def open_test_generator(self):
+        """NOWOŚĆ: Otwiera okno generatora, a po pomyślnym utworzeniu testu PDF, ładuje go bezpośrednio do podglądu"""
+        dialog = TestGeneratorDialog(self)
+        if dialog.exec() == QDialog.Accepted and hasattr(dialog, 'generated_pdf_path'):
+            self.load_pdf_from_path(dialog.generated_pdf_path)
+
     def add_attachment_to_page(self):
         if not self.pdf_doc:
             return
@@ -443,8 +562,6 @@ class DocViewerApp(QMainWindow):
         if not file_path:
             return
         file_name = os.path.basename(file_path)
-        self.status_bar.showMessage(f"Trwa dodawanie załącznika: {file_name}...")
-        QApplication.processEvents()
         try:
             with open(file_path, "rb") as f:
                 attachment_data = f.read()
@@ -519,7 +636,6 @@ class DocViewerApp(QMainWindow):
     def toggle_presentation_mode(self):
         if not self.pdf_doc:
             return
-
         if not self.is_presentation_mode:
             self.is_presentation_mode = True
             self.menu_bar.hide()
@@ -543,7 +659,6 @@ class DocViewerApp(QMainWindow):
             self.scroll_area.setStyleSheet("")
             self.main_layout.setContentsMargins(10, 5, 10, 10)
             self.showNormal()
-            
         self.show_page()
 
     def reposition_timer(self):
@@ -557,17 +672,8 @@ class DocViewerApp(QMainWindow):
         file_path, _ = QFileDialog.getOpenFileName(self, "Otwórz plik", "", "Dokumenty (*.pdf *.pptx)")
         if not file_path:
             return
-
-        self.status_bar.showMessage("Przetwarzanie dokumentu...")
-        QApplication.processEvents()
-
         self.slide_notes.clear()
-        self.current_page = 0
-        self.zoom_level = 1.0
-        self.auto_fit_mode = True  
-        self.original_opened_path = file_path 
-        pdf_to_open = file_path
-
+        
         if file_path.endswith('.pptx'):
             try:
                 prs = Presentation(file_path)
@@ -578,19 +684,28 @@ class DocViewerApp(QMainWindow):
                             self.slide_notes[i] = notes_text
             except Exception as e:
                 print(f"Błąd parsera PPTX: {e}")
-
             pdf_fallback = file_path.replace('.pptx', '.pdf')
             if os.path.exists(pdf_fallback):
-                pdf_to_open = pdf_fallback
+                self.load_pdf_from_path(pdf_fallback, original_path=file_path)
             else:
-                self.status_bar.showMessage("Brak powiązanego pliku PDF dla tego pliku PPTX.", 6000)
-                return
+                self.status_bar.showMessage("Brak skompilowanego pliku PDF dla PPTX.", 6000)
+        else:
+            self.load_pdf_from_path(file_path)
 
+    def load_pdf_from_path(self, pdf_path, original_path=None):
+        """Wspólna metoda inicjalizująca dokument PyMuPDF z dowolnego źródła"""
+        self.status_bar.showMessage("Ładowanie struktury dokumentu...")
+        QApplication.processEvents()
         try:
-            self.pdf_doc = pymupdf.open(pdf_to_open)
-            self.current_pdf_path = pdf_to_open
+            self.pdf_doc = pymupdf.open(pdf_path)
+            self.current_pdf_path = pdf_path
+            self.original_opened_path = original_path if original_path else pdf_path
+            self.current_page = 0
+            self.zoom_level = 1.0
+            self.auto_fit_mode = True  
             self.show_page()
             
+            # Aktywacja interfejsu
             self.btn_prev.setEnabled(True)
             self.btn_next.setEnabled(True)
             self.btn_auto_fit.setEnabled(True)
@@ -603,9 +718,9 @@ class DocViewerApp(QMainWindow):
             self.act_extract_text_llm.setEnabled(True)
             self.act_attach.setEnabled(True)
             
-            self.status_bar.showMessage("Plik załadowany pomyślnie.", 3000)
+            self.status_bar.showMessage("Dokument załadowany prawidłowo.", 3000)
         except Exception as e:
-            self.status_bar.showMessage(f"Błąd ładowania: {str(e)}", 5000)
+            self.status_bar.showMessage(f"Błąd: {str(e)}", 5000)
 
     def save_as_pdf(self):
         if not self.pdf_doc:
@@ -634,59 +749,35 @@ class DocViewerApp(QMainWindow):
                 QMessageBox.critical(self, "Błąd", str(e))
 
     def show_page(self):
-        """UAKTUALNIONY MECHANIZM: Bezstratne generowanie grafiki w wysokiej rozdzielczości (HD/4K)"""
         if not self.pdf_doc:
             return
-
         page = self.pdf_doc.load_page(self.current_page)
-        
-        # 1. Określamy docelowy obszar rysowania w oknie programu
-        if self.is_presentation_mode:
-            target_size = QApplication.primaryScreen().size()
-        else:
-            target_size = self.scroll_area.size() * 0.96
+        target_size = QApplication.primaryScreen().size() if self.is_presentation_mode else self.scroll_area.size() * 0.96
 
-        # 2. Pobieramy natywne proporcje oryginalnej strony wektorowej PDF
         rect = page.rect
-        pdf_width = rect.width
-        pdf_height = rect.height
-
-        # 3. Wyliczamy idealny współczynnik skalowania, dopasowany do geometrii ekranu użytkownika
-        scale_w = target_size.width() / pdf_width
-        scale_h = target_size.height() / pdf_height
+        scale_w = target_size.width() / rect.width
+        scale_h = target_size.height() / rect.height
         fit_scale = min(scale_w, scale_h)
 
-        # Uwzględniamy aktualny poziom przybliżenia (Zoom) użytkownika
         if not self.auto_fit_mode or self.is_presentation_mode:
             fit_scale *= self.zoom_level
+        if fit_scale <= 0: fit_scale = 1.0
 
-        # Zapobiegamy mikroskopijnym wartościom
-        if fit_scale <= 0:
-            fit_scale = 1.0
-
-        # 4. ZALETA HD: Renderujemy plik bezpośrednio do wyliczonej rozdzielczości pikselowej
-        # Eliminujemy rozmycie powodowane uprzednim skalowaniem małych grafik przez QPixmap
         mat = pymupdf.Matrix(fit_scale, fit_scale)
         pix = page.get_pixmap(matrix=mat, alpha=False)
         
-        # Konwersja surowej matrycy kolorów PyMuPDF do natywnego formatu PySide QImage
         self.current_pixmap_image = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
-        pixmap = QPixmap.fromImage(self.current_pixmap_image)
-
-        # Wyświetlamy slajd
-        self.page_label.setPixmap(pixmap)
+        self.page_label.setPixmap(QPixmap.fromImage(self.current_pixmap_image))
         
-        # Aktualizacja notatek
-        current_note = self.slide_notes.get(self.current_page, "Brak notatek dla tego slajdu.")
+        current_note = self.slide_notes.get(self.current_page, "Brak dodatkowych danych strukturalnych dla tej strony.")
         self.txt_notes.setText(current_note)
         
-        # NOWOŚĆ: Wyświetlanie aktualnej wersji programu oraz parametrów w stopce (Status Bar)
         version_prefix = f" [{self.APP_NAME} {self.APP_VERSION}] | "
         if self.auto_fit_mode:
-            self.status_bar.showMessage(f"{version_prefix}Slajd {self.current_page + 1} z {len(self.pdf_doc)} | Dopasowanie automatyczne")
+            self.status_bar.showMessage(f"{version_prefix}Strona {self.current_page + 1} z {len(self.pdf_doc)} | Dopasowanie automatyczne")
         else:
             zoom_pct = int(self.zoom_level * 100)
-            self.status_bar.showMessage(f"{version_prefix}Slajd {self.current_page + 1} z {len(self.pdf_doc)} | Skala: {zoom_pct}%")
+            self.status_bar.showMessage(f"{version_prefix}Strona {self.current_page + 1} z {len(self.pdf_doc)} | Skala: {zoom_pct}%")
 
     def prev_page(self):
         if self.pdf_doc and self.current_page > 0:
@@ -702,8 +793,6 @@ class DocViewerApp(QMainWindow):
         super().resizeEvent(event)
         if self.pdf_doc and not self.is_presentation_mode:
             self.show_page()
-        if self.is_presentation_mode:
-            self.reposition_timer()
 
 
 if __name__ == "__main__":
